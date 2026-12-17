@@ -149,6 +149,3 @@ def contour(c,d,speed,o):
         pitch+=near*delta
     if c['more'] and kind in ('neutral','report','polite','familiar'):pitch+=near*.42
     return pitch/ST,level
-
-
-

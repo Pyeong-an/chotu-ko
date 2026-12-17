@@ -93,17 +93,3 @@ def _regulate(dur, offset):
     loc = np.stack((ratio, ratio*ratio, np.minimum(i, 10)/10, np.minimum(d-1-i, 10)/10,
                     np.log(d), np.tanh((t+offset).astype("f")/300)), axis=1)
     return idx, loc
-
-
-
-
-
-
-
-
-
-
-
-
-
-

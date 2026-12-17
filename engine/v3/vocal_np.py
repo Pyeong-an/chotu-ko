@@ -123,16 +123,26 @@ class Generator:
         z[:, 2] = z[:, 2].clip(-7.5, -.7)
         z = _up(z, 50, self.offset)[start:end]
         cycles = np.cumsum(z[:, 0] / 4000, dtype=np.float64) + self.cycles
-        angle = ((self.phase + cycles.astype(np.float32)) % 1)[:, None] * _HARMONICS
-        angle *= 2 * np.pi
-        wave = np.concatenate((np.sin(angle), np.cos(angle)), axis=1)
-        wave *= z[:, 1:2]
-        h = _conv(np.concatenate((h, wave, self.noise[start:end] * .6), axis=1), w['input'])
-        for i, dilation in enumerate(_DILATIONS):
-            h = _block(h, w, f'blocks.{i}', dilation)
-        left, right = lo * 50 - start, hi * 50 - start
-        y = _conv(_silu(h), w['out'])[left:right] * np.exp(z[left:right, 2:3])
-
+        left,right=lo*50-start,hi*50-start
+        vol=np.exp(z[:,2:3])
+        source=self.noise[start:end]*.6
+        def decode(k,air):
+            # Advance by k output samples, then align to the original 24 kHz clock.
+            angle=((self.phase+cycles+z[:,0]*(k/24000.))%1).astype('f')[:,None]*_HARMONICS*(2*np.pi)
+            drive=np.concatenate((np.sin(angle),np.cos(angle)),axis=1)*z[:,1:2]
+            a=_conv(np.concatenate((h,drive,source*air),axis=1),w['input'])
+            for i,dilation in enumerate(_DILATIONS):
+                a=_block(a,w,f'blocks.{i}',dilation)
+            pcm=(_conv(_silu(a),w['out'])*vol).reshape(-1)
+            return np.roll(pcm,k)[left*6:right*6].reshape(-1,6)
+        if not hasattr(self,"opt"):self.opt={}
+        y=decode(0,1.)
+        g=z[left:right,1:2]
+        if g.max()>.25:
+            dry=decode(0,0.)
+            avg=(decode(-2,0.)+dry+decode(2,0.))/3
+            strength=((g-.22)/.66).clip(0,1)
+            y+=strength*(.94*(avg-dry)-self.opt.get('deair',.23)*(y-dry))
         # Next window begins its source one frame before the next output.
         # Never advance phase or draw noise twice for overlapping frames.
         prefix = (hi - 1) * 50 - start

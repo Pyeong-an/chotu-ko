@@ -1,4 +1,4 @@
-"""Adult V13. Condition rounded vowel motion, glides and /h/ on local phones."""
+"""Adult V17. Condition rounded vowel motion, glides and /h/ on local phones."""
 from voice_assets import asset
 import re
 import numpy as np
@@ -285,12 +285,40 @@ def chunks(pred,wave,ref,text,speed=1.,context='',trace=None,**params):
         c=places(c)
         opts=settings(c)
         if enumeration(c['ids']) and not patterns(c):opts.update(mix=.39,noise=.61,air=.028,soften=.8,shelf=.19)
+        opts.update(mask=.32,tone=.74,diffuse=.43,adapt=.80,smooth=.65)
+        opts['pitch']*=.99
+        opts['spread']*=1.075
+        opts['mix']*=.80
+        opts['contrast']*=1.023
+        opts.update(melody=.69,timing=1.,peaks=.32,body=1.19,deair=.21,low=.65,steady=.68)
+        opts.update(swing=1.38,tune=.53,pull_f0=.19,gate=1.98)
+        opts['pitch']*=1.047
+        opts['jitter']*=.66
+        opts['spread']*=.91
+        opts['smooth']=.62
+        opts['diffuse']=.19
+        opts['mask']=.21
+        opts['mix']*=.89
+        # Between sentences, leave room for a reset. Ease off on the closing thought.
+        if c['more']:
+            opts['gap']+=.087+.006*min(12,len(c['ws']))
+        if c['index'] and not c['more'] and len(c['ws'])>4:
+            opts['pace']*=1.053
+            opts['pitch']*=.978
+        if len(c['ws'])>8:
+            opts['pace']*=1.018
+        if len(c['ws'])<5:
+            opts['melody']*=.68
+
+        opts.update({'low': 0.21, 'clean': 1.03, 'peaks': 0.0, 'mask': 0.08, 'deair': 0.1, 'body': 0.56, 'adapt': 0.56, 'diffuse': 0.12, 'tone': 0.74, 'motion': 1.8})
+        opts.update({'reach': 0.91, 'lively': 0.96, 'shimmer': 1.42, 'spreadh': 0.8, 'easeh': 1.65, 'motion': 1.71, 'low': 0.125, 'diffuse': 0.1, 'mask': 0.12})
         opts.update(params)
         if gap:yield np.zeros(int(gap*24000/speed),'f')
         q=c['kind'] in ('open','check','confirm','offer','choice')
         gap=opts['gap']+(.140 if q else .057 if len(c['ws'])>6 else .028)
         seed=31+137*c['index']
         gen=prev.Generator(wave,seed)
+        gen.opt=opts
         eq=prev.Brightness(opts['shelf'])
         balance=Shape(wave,seed,opts['soften'],opts['clean']) if opts['balance'] else None
         if balance is not None:
@@ -300,7 +328,8 @@ def chunks(pred,wave,ref,text,speed=1.,context='',trace=None,**params):
         emitted=0
         raw=acoustic(pred,c,speed,seed,opts,trace)
         improved=prev.improve(raw,ref,seed+235,**opts)
-        for f,final in transition(improved,opts):
+        from v17.phrase import steady
+        for f,final in steady(transition(improved,opts),opts):
             y=gen.push(f,final)
             if balance is not None:y=balance.push(y,f,final)
             if not len(y):continue
@@ -794,6 +823,8 @@ class Shape(Baseline):
     def push(self,y,frames,final):
         z=frames[:,[0,1,50,51,52,53,54]]*self.std+self.mean
         self.pending=np.concatenate((self.pending,z))
+        inputs=np.column_stack((frames[:,:23],frames[:,87]))
+        self.cond=np.concatenate((self.cond,inputs)) if hasattr(self,'cond') else inputs
         self.audio=np.concatenate((self.audio,y))
         if final:self.audio=np.pad(self.audio,(0,450))
         length=(len(self.audio)-900)//300
@@ -803,6 +834,8 @@ class Shape(Baseline):
         xs=np.lib.stride_tricks.sliding_window_view(self.audio,1200)[::300]
         self.audio=self.audio[length*300:].copy()
         spec=np.fft.rfft(xs*self.window)
+        match=equalize(spec,self.cond[:length])
+        self.cond=self.cond[length:].copy()
         # Clean out-of-grid upper partials only in voiced frames. Preserve fricatives.
         hz=np.exp(a[:,:1].clip(4.7,6.15))
         v=((a[:,1:2]-.17)/.74).clip(0,1)
@@ -830,11 +863,100 @@ class Shape(Baseline):
         total=np.pad(p,((0,0),(8,8))).cumsum(axis=1,dtype=np.float64)
         envelope=((total[:,16:]-total[:,:-16])/16).astype('f')
         noise=self.rng.standard_normal((length,601,2),dtype='f').view('complex64').reshape(length,-1)
-        diffuse=self.soft*v*strength*self.mid
+        diffuse=self.options.get("diffuse",.6)*self.soft*v*strength*self.mid
         spec*=1+v*(self.gain-1)-.39*diffuse
         spec*=1-filt
         spec+=noise*np.sqrt((.5*diffuse*envelope).clip(0))
         self.adjust(spec,noise)
+        spec*=10**(self.options.get("adapt",.8)*match/20)
+        # Match the broad spectrum separately for a vowel core, its edges and frication.
+        freq=self.freq[None,:]
+        h=freq/hz
+        center=np.exp(-.5*((h-np.rint(h))*hz/(33+freq*.003))**2)
+        energy=abs(spec)**2
+        def band_ratio(lo,hi):
+            sl=slice(lo,hi)
+            return (energy[:,sl]*center[:,sl]).sum(1,keepdims=True)/(energy[:,sl].sum(1,keepdims=True)+1e-9)
+        conf=((band_ratio(7,91)-.43)/.38).clip(0,1)
+        voiced=v*conf
+        edge=4*voiced*(1-voiced)
+        boost=np.interp(freq,[0,350,640,1050,1770,2350,3300,4500,6100,8000,12000],[0,-.4,.7,0,1,0,-1.4,-.5,0,-1.7,-2.3])
+        curve=voiced*boost-(edge*3.3+(1-v)*1.1)*((freq-750)/1650).clip(0,1)
+        spec*=10**(self.options.get('tone',1)*curve/20)
+        w=np.interp(freq,[0,500,1200,2300,3800,5400,8000],[0,.05,.43,.78,.65,.28,0])
+        spec*=1-self.options.get('mask',.6)*voiced*w*(1-center)
+
+        # Soften whistle-like upper partials only in stable, pitched vowel cores.
+        envelope=np.pad(energy,((0,0),(12,13))).cumsum(1,dtype=np.float64)
+        envelope=(envelope[:,25:]-envelope[:,:-25])/25
+        peak=((energy/(envelope+1.e-10)-3.3)/9).clip(0,1)
+        middle=np.interp(freq,[0,750,1200,2050,3400,4600,6200],[0,0,.33,.95,1,.46,0])
+        spec*=1-self.options.get('peaks',.6)*voiced*middle*peak
+        # Preserve moving fricatives. Balance harmonic and residual power individually.
+        colour=np.interp(freq,[0,250,600,1000,1500,2200,3200,4250,5400,6800,9000],[0,-.5,.65,1.1,1.6,.55,-.25,1.2,2.6,-.3,-.7])
+        spec*=10**(self.options.get('body',1.)*voiced*colour/20)
+
+        # Leave a guard band for pitch movement. The low-order partials have
+        # different leakage than those around 4 kHz.
+        dist=abs(h-np.rint(h))*hz
+        width=hz*.14+6+freq*(.003+.024*(1-stable[:,None]))
+        away=1-np.exp(-.5*(dist/width)**4)
+        low=np.interp(freq,[0,80,170,660,1050,1550,2100,3200,4500],[0,.82,1,.98,.74,.25,.1,.26,0])
+        spec*=1-self.options.get('low',.73)*away*voiced*low
+
+        # Recover short-time changes in vowel colour without changing F0 or timing.
+        # Compare each critical region to its own recent level, not a fixed EQ.
+        power=(abs(spec[:,:600])**2).reshape(length,24,25).sum(2)
+        db=10*np.log10(power+1e-7)
+        past=getattr(self,'memory',db[0].copy())
+        delta=np.empty_like(db)
+        for i,row in enumerate(db):
+            delta[i]=row-past
+            past=past+.34*delta[i]
+        self.memory=past
+        contrast=np.clip(delta-.42*delta[:,:2].mean(1,keepdims=True),-5,5)
+        j=(freq.ravel()/500-.5).clip(0,22.999)
+        k=j.astype(int)
+        movement=contrast[:,k]+(contrast[:,k+1]-contrast[:,k])*(j-k)
+        amt=np.interp(freq,[0,580,1250,2050,4200,5500,6900,9700],[0,0,.11,.13,.16,.21,.10,.035])
+        eq=np.interp(freq,[0,1100,1800,2550,3500,4600,5700,7000,10000],[0,0,.05,-.75,-1.,-.85,-1.25,0,.12])
+        curve=eq+self.options.get('motion',1.)*amt*movement*stable[:,None]
+        spec*=10**(voiced*curve/20)
+
+        # H1..H15. Enhance resonances relative to neighbouring partials,
+        # preserve total level and limit correction in mixed consonant frames.
+        part=np.arange(1,16)
+        midbin=np.rint(hz*part/20).astype(int)
+        energy=abs(spec)**2
+        i=np.arange(length)
+        level=10*np.log10(1.e-7+energy[i[:,None,None],midbin[:,:,None]+np.arange(-4,5)].sum(-1))
+        rel=level-10*np.log10(1.e-7+energy.sum(1,keepdims=True))
+        gradient=np.diff(level,axis=1)
+        peak=-.5*np.diff(np.pad(gradient,((0,0),(1,1))),axis=1)
+        trend=rel+[3,10,19,24,28,30,33,36,37,40,42,42,44,47,49]
+        delta=.106*peak.clip(-13,13)+.061*trend.clip(-15,15)
+        delta-=np.array([.45,.26,.64,.87,.95,.53,.27,.15,.22,0,.02,1.36,.4,0,0])
+        delta*=self.options.get('reach',1.)
+        # Suppress only sustained high harmonics in the weak formant tails.
+        flat=np.empty_like(level)
+        last=getattr(self,'lastrel',rel[0])
+        for m,row in enumerate(rel):
+            flat[m]=abs(row-last)
+            last=last+.36*(row-last)
+        self.lastrel=last
+        held=np.clip(1-flat/10,0,1)*np.clip((-rel-17)/18,0,1)
+        delta-=self.options.get('easeh',0.)*held*np.interp(part,[1,3,5,7,9,12,14],[0,0,1.4,.45,1.6,2.45,0])
+        delta+=self.options.get('lively',1.)*np.interp(part,[1,2,4,6,10,12,15],[0,0,.22,.28,.54,.37,0])
+        j=(h-1).clip(0,13.999)
+        k=j.astype(int)
+        r=(j-k)**2*(3-2*(j-k))
+        db=delta[i[:,None],k]*(1-r)+delta[i[:,None],k+1]*r
+        db*=voiced*(.58+.42*stable[:,None])*((15-h)/2).clip(0,1)
+        db+=self.options.get('shimmer',0.)*voiced*np.interp(freq,[0,1100,1800,2400,3100,3800,5100,7000,9500],[0,0,.28,.06,1.26,.65,.93,.19,.95])
+        db-=self.options.get('spreadh',0.)*voiced*away*np.clip((h-10)/5,0,1)*np.clip((7300-freq)/2200,0,1)
+        boost=10**(db/20)
+        spec*=boost*np.sqrt((energy.sum(1,keepdims=True)+1.e-8)/((energy*boost**2).sum(1,keepdims=True)+1.e-8))
+
         frames=(np.fft.irfft(spec)*self.window).astype('f')
         out=np.zeros(300*length+900,'f')
         out[:900]=self.tail
@@ -847,4 +969,25 @@ class Shape(Baseline):
         if final:assert not len(self.pending)
         return result
 
-
+def read_body(blob):
+    params=[]
+    pos=0
+    for shape in [(40,48),(40,),(32,40),(32,),(24,32),(24,)]:
+        n=int(np.prod(shape))
+        gain=np.frombuffer(blob,'<f4',1,pos)
+        params.append(np.frombuffer(blob,'i1',n,pos+4).reshape(shape).T*gain)
+        pos+=4+n
+    assert pos==len(blob)
+    return params
+BODY=read_body(asset('body.bin'))
+def equalize(spec,cond):
+    power=(spec[:,:600].real**2+spec[:,:600].imag**2).reshape(len(spec),24,25)
+    x=np.concatenate(((10*np.log10(1.e-9+power.mean(2))+30)/20,cond),axis=1).astype('f')
+    for i in (0,2,4):
+        x=x@BODY[i]+BODY[i+1]
+        if i<4:x=x/(1+np.exp(-x))
+    db=x.clip(-5,4)
+    db-=.66*db[:,:1]
+    idx=(np.arange(601)/25-.48).clip(0,22.9999)
+    j=idx.astype(int)
+    return db[:,j]+(idx-j)*(db[:,j+1]-db[:,j])

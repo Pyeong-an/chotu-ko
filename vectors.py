@@ -8,10 +8,10 @@ ROOT=Path(__file__).resolve().parent
 source='edit' if '--edit' in sys.argv else 'original'
 out=ROOT/'vectors'/source
 out.mkdir(parents=True,exist_ok=True)
-base=ROOT/'model/chotu-ko-v13.pyz'
-if hashlib.sha256(base.read_bytes()).hexdigest()!='b34ecc4dc53e5e4d275040851cfbc078f4ca79dc09392974be1ebb85fc46e0d0':raise SystemExit('V13 checksum mismatch')
+base=ROOT/'model/chotu-ko-v17.pyz'
+if hashlib.sha256(base.read_bytes()).hexdigest()!='bd4cda41e1a160fd08b7b9fc117da1c6ef74ba5f07170115710de74fce4cc1d1':raise SystemExit('V17 checksum mismatch')
 sys.path.insert(0,str(base if source=='original' else ROOT/'engine'))
-from v13 import release as r
+from v17 import release as r
 w=r.load_weights(base)
 records=[]
 for i,case in enumerate(json.loads((ROOT/'cases.json').read_text('utf8'))):

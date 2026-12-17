@@ -50,5 +50,3 @@ class Brightness:
         self.delay=z[-14:].copy()
         mid=z[7:-7]
         return mid+self.gain*(mid-low)
-
-

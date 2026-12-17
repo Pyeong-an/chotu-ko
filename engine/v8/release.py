@@ -62,5 +62,3 @@ class Voice(Baseline):
         self.skip=max(0,self.skip-end)
         if final:assert not len(self.pending)
         return result
-
-

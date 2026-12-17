@@ -4,7 +4,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 ROOT=Path(__file__).resolve().parent
-BASE=ROOT/'model/chotu-ko-v13.pyz'
+BASE=ROOT/'model/chotu-ko-v17.pyz'
 SRC=ROOT/'engine'
 HOST='127.0.0.1:18779'
 for k in ['OPENBLAS_NUM_THREADS','MKL_NUM_THREADS','OMP_NUM_THREADS','BLIS_NUM_THREADS','VECLIB_MAXIMUM_THREADS']:
@@ -32,7 +32,7 @@ def child():
     text,ctx,speed,mode,opts=parse(sys.stdin.buffer.read())
     sys.path.insert(0,str(BASE if mode=='original' else SRC))
     import numpy as np
-    from v13 import release
+    from v17 import release
     y=release.synth(*release.load_weights(BASE),text,speed,context=ctx,**opts)
     if not len(y) or not np.isfinite(y).all():raise ValueError('invalid output')
     buf=io.BytesIO()
@@ -70,7 +70,7 @@ def build():
     print('candidate.pyz',len(data),hashlib.sha256(data).hexdigest())
 
 def check():
-    assert hashlib.sha256(BASE.read_bytes()).hexdigest()=='b34ecc4dc53e5e4d275040851cfbc078f4ca79dc09392974be1ebb85fc46e0d0'
+    assert hashlib.sha256(BASE.read_bytes()).hexdigest()=='bd4cda41e1a160fd08b7b9fc117da1c6ef74ba5f07170115710de74fce4cc1d1'
     for d in json.loads((ROOT/'cases.json').read_text('utf8')):
         a,b=[render(json.dumps(dict(d,mode=mode)).encode()) for mode in ('original','edit')]
         with wave.open(io.BytesIO(b),'rb') as f:
@@ -111,8 +111,8 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(data,'audio/wav')
 
 if __name__=='__main__':
-    if hashlib.sha256(BASE.read_bytes()).hexdigest()!='b34ecc4dc53e5e4d275040851cfbc078f4ca79dc09392974be1ebb85fc46e0d0':
-        raise SystemExit('V13 checksum mismatch')
+    if hashlib.sha256(BASE.read_bytes()).hexdigest()!='bd4cda41e1a160fd08b7b9fc117da1c6ef74ba5f07170115710de74fce4cc1d1':
+        raise SystemExit('V17 checksum mismatch')
     cmd=sys.argv[1] if len(sys.argv)>1 else 'serve'
     if cmd=='child':child()
     elif cmd=='check':check()

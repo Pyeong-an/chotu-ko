@@ -9,11 +9,11 @@ for name in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "BLIS_NUM_THREADS",
     os.environ[name] = "1"
 
 import numpy as np
-from v13.release import load_weights, synth
+from v17.release import load_weights, synth
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Chotu-KO V13 · 비상업 연구용 · 24 kHz")
+    parser = argparse.ArgumentParser(description="Chotu-KO V17 · 비상업 연구용 · 24 kHz")
     parser.add_argument("text", help="읽을 한국어 문장")
     parser.add_argument("out", help="저장할 WAV 경로")
     parser.add_argument("--speed", type=float, default=1., help="말하기 속도 배율")

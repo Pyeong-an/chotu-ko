@@ -96,6 +96,8 @@ def shape(w,c,speed,seed,o):
             if i+1<len(ids)-1:d[i+1]=max(d[i+1],round(14/speed))
     for j in c.get('attached',()):
         d[spans[j][1]-1]=1
+    from v17.phrase import tempo
+    if not enumeration(ids):tempo(c,spans,d,cuts,speed,o)
     return x,d.clip(1),cuts,joins
 
 def formants(f,ids,d,idx,start,offsets,amount,is_list):
@@ -183,6 +185,8 @@ def modify(c,d,cuts,joins,speed,o):
                 mask[region]+=gate*.68
                 start=indices[b]
                 last=s
+    from v17.phrase import melody
+    melody(c,spans,d,cuts,speed,o,dp,dv)
     return dp,dv,mask
 
 def acoustic(w,c,speed,seed,o,trace=None):
@@ -216,5 +220,3 @@ def acoustic(w,c,speed,seed,o,trace=None):
         f[:,1]-=o['air']+mask[region]
         f[:,87]+=dv[region]
         yield f,start+k==len(idx)
-
-

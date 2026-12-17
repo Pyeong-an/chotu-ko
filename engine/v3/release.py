@@ -53,6 +53,3 @@ def improve(raw,ref,seed,mix=.0,noise=.8,smooth=.58,top=1.23,**opt):
         x=x[start:].copy()
         r=r[start:].copy()
         lo=hi-start
-
-
-
