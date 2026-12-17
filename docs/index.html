@@ -18,7 +18,7 @@ footer{font-size:13px;color:#50655c;margin:18px 4px;line-height:1.9}a{text-under
 @media(max-width:520px){.controls{grid-template-columns:1fr;gap:12px}label{display:grid;grid-template-columns:68px 1fr 40px}output{text-align:right;grid-column:3;grid-row:1}input{grid-column:2;grid-row:1}nav button{padding:7px 10px}}
 </style>
 <main>
-<header><div><svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#104d40"/><path d="M7 15v4m5-9v14m5-18v22m5-16v10m5-7v4" stroke="#c5f88d" stroke-width="2.7" stroke-linecap="round"/></svg>Chotu KO</div><span>V13 · 0.988 MB · 24 kHz</span></header>
+<header><div><svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#104d40"/><path d="M7 15v4m5-9v14m5-18v22m5-16v10m5-7v4" stroke="#c5f88d" stroke-width="2.7" stroke-linecap="round"/></svg>Chotu KO</div><span>V17 · 999,133 B · 24 kHz</span></header>
 <h1>한국어로 들어보세요</h1>
 <p>원하는 문장을 입력하거나 예문을 골라 보세요. 음성은 이 기기에서 만들어집니다.</p>
 <section>
@@ -31,7 +31,7 @@ footer{font-size:13px;color:#50655c;margin:18px 4px;line-height:1.9}a{text-under
 </div>
 <button id="go" disabled>음성 만들기</button>
 <div id="state" role="status">실행 환경과 모델을 불러오고 있어요. 처음에는 시간이 걸릴 수 있어요.</div>
-<div id="result" class="row" hidden><audio controls aria-label="합성 결과"></audio><a id="save" download="chotu-ko.wav">WAV 저장</a></div>
+<div id="result" class="row" hidden><audio controls aria-label="합성 결과"></audio><a id="save" download="chotu-ko-v17.wav">WAV 저장</a></div>
 </section>
 <footer>처음 접속할 때 모델 외에 Pyodide와 NumPy 등을 내려받습니다. 입력 문장은 서버에 보내지 않습니다.<br>
 Pyeong-an · <a href="https://github.com/Pyeong-an/chotu-ko">GitHub · MIT 코드</a> · <a href="https://huggingface.co/peace77/chotu-ko">Hugging Face</a> · <a href="https://github.com/Pyeong-an/chotu-ko/blob/main/model/MODEL.md">비상업용 모델 · CC BY-NC-SA 4.0</a><br>
@@ -58,7 +58,7 @@ go.onclick=()=>{
  timer=setTimeout(fail,120000);worker.postMessage({text:value,speed,shape,gliss});
 };
 try{
- worker=new Worker('voice.js');timer=setTimeout(fail,120000);worker.onerror=fail;
+ worker=new Worker('voice.js?v17-bd4cda41e1');timer=setTimeout(fail,120000);worker.onerror=fail;
  worker.onmessage=({data:d})=>{
   if(d.failed)return fail();
   ready();

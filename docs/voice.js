@@ -1,5 +1,5 @@
 const base='https://cdn.jsdelivr.net/pyodide/v0.27.7/full/';
-const model='https://raw.githubusercontent.com/Pyeong-an/chotu-ko/7c462279fdeca16b224ea94e81c1630765bd2b2e/model/chotu-ko-v13.pyz';
+const model='https://raw.githubusercontent.com/Pyeong-an/chotu-ko/3a346a98bae94e4f53a6c565f6da4cad8eb452d1/model/chotu-ko-v17.pyz';
 async function init(){
  importScripts(base+'pyodide.js');
  const py=await loadPyodide({indexURL:base});
@@ -7,13 +7,13 @@ async function init(){
  if(!r.ok) throw Error('Model '+r.status);
  const data=await r.arrayBuffer();
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),n=>n.toString(16).padStart(2,'0')).join('');
- if(hash!=='b34ecc4dc53e5e4d275040851cfbc078f4ca79dc09392974be1ebb85fc46e0d0') throw Error('Model checksum');
+ if(hash!=='bd4cda41e1a160fd08b7b9fc117da1c6ef74ba5f07170115710de74fce4cc1d1') throw Error('Model checksum');
  py.FS.writeFile('/voice.pyz',new Uint8Array(data));
  py.runPython(`
 import sys, io, wave, numpy as np, zipfile, lzma
 zipfile.lzma = lzma
 sys.path.insert(0,'/voice.pyz')
-from v13 import release
+from v17 import release
 weights=release.load_weights('/voice.pyz')
 def render(text,speed,shape,gliss):
     y=release.synth(*weights,text,speed,shape=shape,gliss=gliss)
