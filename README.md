@@ -1,5 +1,9 @@
 # Chotu KO · Korean streaming TTS
 
+**[설치 없이 한국어 음성 만들기 · Live demo](https://pyeong-an.github.io/chotu-ko/)**
+
+입력한 문장은 브라우저에서 처리합니다. 첫 실행 시 jsDelivr에서 Pyodide와 NumPy 등 실행 환경을, GitHub에서 V13 모델(987,616바이트)을 내려받습니다. 전체 다운로드 용량은 모델보다 큽니다. 데모는 문장 전체를 합성한 뒤 재생합니다.
+
 **Inspired by [KingNish's Chotu-TTS-v0.3](https://huggingface.co/KingNish/Chotu-TTS-v0.3).** Independent Korean implementation by Pyeong-an. Unofficial, with no affiliation or endorsement.
 
 **[MIT source code](LICENSE) · [Noncommercial Korean V13 model — CC BY-NC-SA 4.0](model/MODEL.md)**
