@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chotu KO · 조정실</title>
+<link rel="stylesheet" href="/style.css">
+<header><b>Chotu KO　/　V13</b><span>KingNish Chotu 참고 · V13 음성은 비상업용</span></header>
+<h1>어조와 호흡 비교</h1><p>같은 문장을 원본과 수정한 코드로 합성합니다. 이전 대화는 소리 내어 읽지 않습니다.</p>
+<main>
+<label>예문<select id="cases"></select></label>
+<label>이전 대화<input maxlength="160" id="context" placeholder="예를 들어, 언제 만날까요?"></label>
+<label>읽을 문장<textarea id="text" rows="3" maxlength="400"></textarea></label>
+<section>
+<label>공통 속도 <span></span><input type="range" id="speed" min=".65" max="1.5" step=".05" value="1"></label>
+<label>수정본 호흡 강도 <span></span><input type="range" id="shape" min="0" max="1.5" step=".05" value="1"></label>
+<label>수정본 모음 연결 <span></span><input type="range" id="gliss" min="0" max="1" step=".02" value=".88"></label>
+</section>
+<button id="go">두 버전 합성하기</button><output id="status" aria-live="polite">기본값으로 먼저 비교해 보세요.</output></main>
+<section><article>원본 V13<a download="original.wav">WAV 저장</a><audio controls></audio></article>
+<article>수정본<a download="edit.wav">WAV 저장</a><audio controls></audio></article></section>
+<small>engine 폴더를 수정한 뒤 다시 합성하세요. 조절 막대는 미리 듣기에만 적용됩니다.</small>
+<script type="module" src="/app.js"></script></html>

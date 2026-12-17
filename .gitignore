@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+*.wav
+*.pt
+*.onnx
+*.npz
+*.bin
+*.log
+.env*
+*.key
+*.pem
+/candidate.pyz
+/vectors/
+/data/
