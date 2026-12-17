@@ -2,7 +2,7 @@
 
 **[설치 없이 한국어 음성 만들기 · Live demo](https://pyeong-an.github.io/chotu-ko/)**
 
-입력한 문장은 브라우저에서 처리합니다. 첫 실행 시 jsDelivr에서 Pyodide와 NumPy 등 실행 환경을, GitHub에서 V17 모델(999,133바이트)을 내려받습니다. 전체 다운로드 용량은 모델보다 큽니다. 데모는 문장 전체를 합성한 뒤 재생합니다.
+입력한 문장은 브라우저에서 처리합니다. 첫 실행 시 jsDelivr에서 Pyodide와 NumPy 등 실행 환경을, GitHub에서 V17 모델(999,133바이트)을 내려받습니다. 전체 다운로드 용량은 모델보다 큽니다. 데모는 준비된 음성부터 재생하며 합성이 끝나면 문장 전체를 WAV로 저장할 수 있습니다.
 
 **Inspired by [KingNish's Chotu-TTS-v0.3](https://huggingface.co/KingNish/Chotu-TTS-v0.3).** Independent Korean implementation by Pyeong-an. Unofficial, with no affiliation or endorsement.
 
@@ -21,6 +21,14 @@
 **GitHub에 표시되는 MIT는 코드에 적용됩니다.** 실행 파일은 MIT 코드와 별도 조건의 모델을 함께 담고 있습니다. 상업용 앱에 이 음성 모델을 그대로 사용하는 것은 허용하지 않습니다. [모델 출처와 변경 기록](model/MODEL.md)을 먼저 확인하세요.
 
 V17은 어절별 호흡과 높낮이를 조절하고 모음에서 오래 남는 높은 배음을 완화합니다. 반복 모음에는 전자음이 남을 수 있습니다.
+
+## 웹 데모의 가속 및 재생
+
+V17 모델은 그대로 사용합니다. WebAssembly SIMD를 지원하는 환경에서 최대 4개의 워커가 같은 구간의 서로 다른 위상과 잡음 조건을 병렬로 처리합니다. 가속 모듈을 불러올 수 없으면 NumPy로 합성합니다. Web Audio로 재생하며, 합성이 느린 기기에서는 더 오래 버퍼링할 수 있습니다. 재생 시작 시간은 합성 버튼을 누른 뒤 첫 재생을 예약한 시점 기준이며 첫 방문 시의 다운로드와 기기 출력 지연을 제외합니다.
+
+브라우저용 코드와 6,573바이트의 가속 모듈은 999,133바이트 모델 파일과 별도로 전송됩니다. 수치 계산 순서와 활성화 함수 근사로 파형에 미세한 차이가 생길 수 있습니다. 저장 파일에는 전체 음성의 피크를 기준으로 음량 제한이 적용됩니다.
+
+[브라우저 연결 코드](docs/adapter.py.txt)는 저장소 루트에서 `python docs/build.py`로 생성합니다. [SIMD 소스](docs/decoder.c) 첫 줄 근처에 Zig 0.13.0용 빌드 명령이 있습니다. 변경 후에는 [워커](docs/voice.js)의 파일별 캐시 키와 [페이지](docs/index.html)의 워커 캐시 키도 갱신하세요.
 
 ## 바로 실행하기
 

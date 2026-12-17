@@ -14,13 +14,13 @@ nav{justify-content:flex-start;gap:6px}small{margin-left:auto;color:#52655d}
 label{font-size:14px;gap:4px}input{width:100%;margin:6px 0;accent-color:#13705b}output{font-variant-numeric:tabular-nums;font-weight:bold}
 #go{background:#104d40;color:white;font-size:17px;width:100%;padding:15px}button:disabled{opacity:.65;cursor:wait}
 #state{font-size:14px;text-align:center;margin:12px 0 0}audio{flex:1;min-width:150px}#result{margin-top:16px}[hidden]{display:none}
-footer{font-size:13px;color:#50655c;margin:18px 4px;line-height:1.9}a{text-underline-offset:3px}
+#state+button{margin:10px auto 0;display:block}footer{font-size:13px;color:#50655c;margin:18px 4px;line-height:1.9}a{text-underline-offset:3px}
 @media(max-width:520px){.controls{grid-template-columns:1fr;gap:12px}label{display:grid;grid-template-columns:68px 1fr 40px}output{text-align:right;grid-column:3;grid-row:1}input{grid-column:2;grid-row:1}nav button{padding:7px 10px}}
 </style>
 <main>
 <header><div><svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#104d40"/><path d="M7 15v4m5-9v14m5-18v22m5-16v10m5-7v4" stroke="#c5f88d" stroke-width="2.7" stroke-linecap="round"/></svg>Chotu KO</div><span>V17 · 999,133 B · 24 kHz</span></header>
 <h1>한국어로 들어보세요</h1>
-<p>원하는 문장을 입력하거나 예문을 골라 보세요. 음성은 이 기기에서 만들어집니다.</p>
+<p>원하는 문장을 입력하거나 예문을 골라 보세요. 이 기기에서 합성하며, 준비된 부분부터 재생합니다.</p>
 <section>
 <textarea id="text" aria-label="읽을 문장" rows="4" maxlength="180" spellcheck="false">오늘 오후에는 누나와 함께 공원을 걸었어요. 내일은 어디로 가 볼까요?</textarea>
 <nav aria-label="예문"><button>일상 대화</button><button>모음 연결</button><button>숫자와 단위</button><button>긴 문장</button><small id="count"></small></nav>
@@ -33,7 +33,7 @@ footer{font-size:13px;color:#50655c;margin:18px 4px;line-height:1.9}a{text-under
 <div id="state" role="status">실행 환경과 모델을 불러오고 있어요. 처음에는 시간이 걸릴 수 있어요.</div>
 <div id="result" class="row" hidden><audio controls aria-label="합성 결과"></audio><a id="save" download="chotu-ko-v17.wav">WAV 저장</a></div>
 </section>
-<footer>처음 접속할 때 모델 외에 Pyodide와 NumPy 등을 내려받습니다. 입력 문장은 서버에 보내지 않습니다.<br>
+<footer>모델 크기는 999,133바이트입니다. 첫 실행 시 Pyodide, NumPy, 웹 가속 모듈을 추가로 내려받습니다. 입력 문장은 서버에 보내지 않습니다.<br>
 Pyeong-an · <a href="https://github.com/Pyeong-an/chotu-ko">GitHub · MIT 코드</a> · <a href="https://huggingface.co/peace77/chotu-ko">Hugging Face</a> · <a href="https://github.com/Pyeong-an/chotu-ko/blob/main/model/MODEL.md">비상업용 모델 · CC BY-NC-SA 4.0</a><br>
 학습 자료 KSS © Kyubyong Park · 설계 참고 <a href="https://huggingface.co/KingNish/Chotu-TTS-v0.3">KingNish Chotu v0.3</a> · 독립 구현</footer>
 </main>
@@ -44,31 +44,92 @@ text.oninput=()=>$('#count').textContent=text.value.length+' / 180';text.oninput
 document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{text.value=examples[i];text.oninput()});
 const sliders=[...document.querySelectorAll('input')];
 sliders.forEach(s=>{s.oninput=()=>s.previousElementSibling.value=(+s.value).toFixed(2);s.oninput()});
-let worker,timer,url;
+let worker,timer,url,ctx,fast=false,started=0,frames=0,played=0,initial=0,next=0;
+let chunks=[],nodes=new Set(),ended=false,paused=false,stalls=0;
+const stop=document.createElement('button');
+stop.hidden=true;stop.textContent='재생 멈추기';
+state.after(stop);
+function resetPlayback(){
+ for(const node of nodes){node.onended=null;node.stop()}
+ nodes.clear();stop.hidden=true;paused=true;
+}
+stop.onclick=()=>{resetPlayback();if(ended)showResult()};
 function fail(){
- clearTimeout(timer);worker?.terminate();go.disabled=false;go.textContent='다시 불러오기';go.onclick=()=>location.reload();
+ clearTimeout(timer);resetPlayback();worker?.terminate();go.disabled=false;
+ go.textContent='다시 불러오기';go.onclick=()=>location.reload();
  state.textContent='준비 또는 합성에 실패했어요. 연결을 확인하고 다시 시도해 주세요.';
 }
 function ready(){clearTimeout(timer);go.disabled=false;go.textContent='음성 만들기'}
+function showResult(){stop.hidden=true;player.hidden=false;$('#result').hidden=false}
+function pump(){
+ if(paused||!ctx||ctx.state!=='running')return;
+ const seconds=frames/24000,elapsed=(performance.now()-started)/1000;
+ // On slow devices keep buffering instead of scheduling gaps.
+ if(!played&&!ended&&(seconds<.35||elapsed>seconds*.92))return;
+ if(played&&next<ctx.currentTime&&!ended&&stalls)return;
+ while(played<chunks.length){
+  const chunk=chunks[played++],buf=ctx.createBuffer(1,chunk.length,24000);
+  buf.copyToChannel(chunk,0);
+  const node=ctx.createBufferSource();node.buffer=buf;
+  node.connect(ctx.destination);
+  if(!next)initial=elapsed+.045;
+  else if(next<ctx.currentTime)stalls++;
+  if(next<ctx.currentTime||!next)next=ctx.currentTime+.045;
+  node.start(next);next+=buf.duration;nodes.add(node);
+  stop.hidden=false;
+  node.onended=()=>{
+   nodes.delete(node);
+   if(!nodes.size&&ended)showResult();
+  };
+ }
+}
+function wav(){
+ const bytes=new ArrayBuffer(44+2*frames),dv=new DataView(bytes);
+ const label=(i,s)=>[...s].forEach((c,j)=>dv.setUint8(i+j,c.charCodeAt(0)));
+ const u32=(i,v)=>dv.setUint32(i,v,true),u16=(i,v)=>dv.setUint16(i,v,true);
+ label(0,'RIFF');u32(4,36+2*frames);label(8,'WAVEfmt ');u32(16,16);
+ u16(20,1);u16(22,1);u32(24,24000);u32(28,48000);u16(32,2);u16(34,16);
+ label(36,'data');u32(40,2*frames);
+ let peak=.001,i=44;
+ for(const a of chunks)for(let j=0;j<a.length;j++)peak=Math.max(peak,Math.abs(a[j]));
+ const gain=Math.min(1,.955/peak);
+ for(const a of chunks)for(let j=0;j<a.length;j++){
+  dv.setInt16(i,Math.round(Math.fround(a[j]*gain)*32767),true);i+=2;
+ }
+ return new Blob([bytes],{type:'audio/wav'});
+}
 go.onclick=()=>{
  const value=text.value.trim();
  if(!/[가-힣0-9]/.test(value)){state.textContent='한글이나 숫자가 포함된 문장을 입력해 주세요.';return}
  const [speed,shape,gliss]=sliders.map(s=>+s.value);
- player.pause();$('#result').hidden=true;go.disabled=true;go.textContent='음성을 만들고 있어요…';state.textContent='';
- timer=setTimeout(fail,120000);worker.postMessage({text:value,speed,shape,gliss});
+ player.pause();resetPlayback();$('#result').hidden=true;
+ try {ctx??=new AudioContext({sampleRate:24000});if(ctx.state!=='running')ctx.resume().catch(()=>{})}catch{}
+ go.disabled=true;go.textContent='음성을 만들고 있어요…';state.textContent='';
+ frames=played=initial=next=stalls=0;chunks=[];paused=ended=false;
+ started=performance.now();timer=setTimeout(fail,120000);
+ worker.postMessage({text:value,speed,shape,gliss});
 };
 try{
- worker=new Worker('voice.js?v17-bd4cda41e1');timer=setTimeout(fail,120000);worker.onerror=fail;
+ worker=new Worker('voice.js?simd17');timer=setTimeout(fail,120000);worker.onerror=fail;
  worker.onmessage=({data:d})=>{
   if(d.failed)return fail();
+  if(d.chunk){
+   clearTimeout(timer);timer=setTimeout(fail,120000);
+   frames+=d.chunk.length;chunks.push(d.chunk);
+   pump();
+   state.textContent=(played&&!paused?'재생 중 · ':'')+'음성 '+(frames/24000).toFixed(1)+'초 생성';
+   return;
+  }
   ready();
-  if(d.ready){state.textContent='준비됐어요. 음성 만들기를 눌러 보세요.';return}
-  if(d.error){state.textContent='합성하지 못했어요. 문장을 짧게 바꿔 보세요.';return}
+  if(d.ready){fast=d.fast;state.textContent='준비됐어요. 음성 만들기를 눌러 보세요.'+(fast?'':' (기본 모드)');return}
+  if(d.error||!frames){resetPlayback();state.textContent='합성하지 못했어요. 문장을 짧게 바꿔 보세요.';return}
+  ended=true;pump();
   if(url)URL.revokeObjectURL(url);
-  url=URL.createObjectURL(new Blob([d.bytes],{type:'audio/wav'}));
-  save.href=player.src=url;$('#result').hidden=false;
-  state.textContent='음성 '+((d.bytes.length-44)/48000).toFixed(1)+'초 · 합성 '+d.time.toFixed(2)+'초';
-  player.play().catch(()=>state.textContent+=' · 재생 버튼을 눌러 주세요.');
+  url=URL.createObjectURL(wav());save.href=player.src=url;
+  player.hidden=nodes.size>0;$('#result').hidden=false;
+  if(!nodes.size)showResult();
+  state.textContent='음성 '+(frames/24000).toFixed(1)+'초 · 합성 '+d.time.toFixed(2)+'초'+(initial?' · 재생 시작 약 '+initial.toFixed(2)+'초':'');
+  if(!played&&!paused)player.play().catch(()=>state.textContent+=' · 재생 버튼을 눌러 주세요.');
  };
 }catch(e){fail()}
 </script></html>
